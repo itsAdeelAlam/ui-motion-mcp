@@ -81,6 +81,20 @@ class InstallTests(unittest.TestCase):
         paths.start()
         self.addCleanup(paths.stop)
 
+    def test_base_python_when_venv_reports_itself(self):
+        venv = self.home / "download" / ".venv"
+        name = "python.exe" if os.name == "nt" else f"bin/python{sys.version_info.major}.{sys.version_info.minor}"
+        expected = self.home / "system" / name
+        expected.parent.mkdir(parents=True)
+        expected.touch()
+        with patch.multiple(
+            installer.sys,
+            prefix=str(venv),
+            base_prefix=str(self.home / "system"),
+            _base_executable=str(installer.python_in(venv)),
+        ):
+            self.assertEqual(installer.base_python(), expected)
+
     def test_default_safe_and_dry_run(self):
         for args in ([], ["--dry-run"], ["--dry-run", "--yes"], ["--dev", "--dry-run"]):
             with (

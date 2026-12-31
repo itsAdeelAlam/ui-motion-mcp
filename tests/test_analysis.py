@@ -30,6 +30,21 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(times, sorted(times))
         self.assertAlmostEqual(times[-1], 59 / 30, places=2)
 
+    def test_legacy_frame_sync_only_for_missing_option(self):
+        path = Path(self.clip)
+        info = server.metadata(path)
+        sample = (bytes(64 * 38 * 3), b"Parsed_showinfo_0 n: 0 pts: 0 pts_time:0")
+        missing = RuntimeError("Unrecognized option 'fps_mode'.")
+        with patch("server.run", side_effect=[missing, sample]) as run:
+            server.extract(path, [0.0], 64, None, info)
+            first, second = run.call_args_list
+            self.assertIn("-fps_mode", first.args[0])
+            self.assertIn("-vsync", second.args[0])
+        with patch("server.run", side_effect=RuntimeError("Invalid data")) as run:
+            with self.assertRaisesRegex(RuntimeError, "Invalid data"):
+                server.extract(path, [0.0], 64, None, info)
+            run.assert_called_once()
+
     def test_last_visible_frame_and_exports(self):
         data, _ = server.frame_at(self.clip, 1.99, roi=[0, 0, 120, 100])
         self.assertAlmostEqual(json.loads(data)["actual_s"], 59 / 30, places=2)

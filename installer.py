@@ -187,6 +187,21 @@ def locations(platform, home, env):
     return app, config / "runtime.json", home / ".local/bin/ui-motion"
 
 
+def base_python():
+    """Keep the permanent launcher independent of any active virtual environment."""
+    base = Path(sys._base_executable or sys.executable).absolute()
+    if sys.prefix != sys.base_prefix and base.is_relative_to(sys.prefix):
+        # Some Python 3.10 builds report the venv executable here.
+        name = "python.exe" if WINDOWS else f"bin/python{sys.version_info.major}.{sys.version_info.minor}"
+        candidate = Path(sys.base_prefix) / name
+        if candidate.is_file():
+            return candidate
+        base = base.resolve()
+        if base.is_relative_to(sys.prefix):
+            raise ValueError("Cannot find the base Python. Deactivate the virtual environment and retry.")
+    return base
+
+
 def python_in(venv):
     return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
 
@@ -366,7 +381,7 @@ def main(argv=None):
     home = Path.home()
     launcher = app / "launcher.py"
     record = app / "installation.json"
-    base = Path(sys._base_executable or sys.executable).absolute()
+    base = base_python()
     if dev:
         config = ROOT / ".runtime.json"
         guard(ROOT / ".venv")

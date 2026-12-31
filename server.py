@@ -207,21 +207,17 @@ def extract(p, stamps, max_side, roi, info):
     cmd = ffmpeg_input(p, start)
     cmd[1:1] = ["-copyts", "-start_at_zero"]
     cmd[cmd.index("error")] = "info"
-    data, log = run(
-        cmd
-        + [
-            "-vf",
-            ",".join(select + filters),
-            "-vsync",
-            "0",
-            "-frames:v",
-            str(len(stamps)),
-            "-f",
-            "rawvideo",
-            "pipe:1",
-        ],
-        logs=True,
-    )
+    cmd += ["-vf", ",".join(select + filters)]
+    output = ["-frames:v", str(len(stamps)), "-f", "rawvideo", "pipe:1"]
+    sync = ["-fps_mode", "passthrough"]
+    try:
+        data, log = run(cmd + sync + output, logs=True)
+    except RuntimeError as exc:
+        # FFmpeg before 5.1 only supports the legacy global option.
+        if "Unrecognized option 'fps_mode'" not in str(exc):
+            raise
+        sync = ["-vsync", "0"]
+        data, log = run(cmd + sync + output, logs=True)
     times = [
         float(t)
         for t in re.findall(
@@ -250,8 +246,7 @@ def extract(p, stamps, max_side, roi, info):
                 args = cmd + [
                     "-vf",
                     ",".join([f"trim=end={stamps[-1] + 0.001}", *filters]),
-                    "-vsync",
-                    "0",
+                    *sync,
                     "-f",
                     "rawvideo",
                     "pipe:1",

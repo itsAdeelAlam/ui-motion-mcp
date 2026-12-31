@@ -77,6 +77,14 @@ def exercise(folder):
         assert skill.read_bytes() == (source / "skills/ui-motion/SKILL.md").read_bytes()
         health = json.loads(run(cli, "doctor"))
         assert health["ready"] and Path(health["server"]).is_relative_to(home)
+        # The wrapper must preserve Python's status even when it exits early
+        # to avoid reopening its own deleted batch file during uninstall.
+        try:
+            run(cli, "install", "--invalid-option")
+        except subprocess.CalledProcessError as exc:
+            assert exc.returncode == 2, exc.returncode
+        else:
+            raise AssertionError("Launcher masked an invalid installer option")
         package_skill = Path(health["server"]).parent / "skills/ui-motion/SKILL.md"
         assert package_skill.read_bytes() == skill.read_bytes()
         assert not (source / ".venv").exists()

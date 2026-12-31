@@ -43,11 +43,19 @@ $ui = "$env:LOCALAPPDATA\Programs\UI Motion MCP\ui-motion.cmd"
 
 Linux respects absolute `XDG_DATA_HOME` and `XDG_CONFIG_HOME` overrides. Each platform gets its own installation. Install in the same OS that runs your MCP client. Windows and Linux can share recordings if each has access to the files.
 
-The installer prints the absolute CLI and MCP commands. It leaves PATH unchanged. In the examples below, use the full CLI path above if `ui-motion` is unavailable in your shell. In PowerShell substitute `& $ui` for `ui-motion`. Client configuration uses the absolute Python executable and permanent launcher, so desktop apps do not need the CLI on PATH.
+The installer prints the absolute CLI and MCP commands. It does not add the CLI to your persistent PATH. In the examples below, use the full CLI path above if `ui-motion` is unavailable in your shell. In PowerShell substitute `& $ui` for `ui-motion`. Client configuration uses the absolute Python executable and permanent launcher, so desktop apps do not need the CLI on PATH.
 
 ### Consent and prerequisites
 
-The bootstrap checks for Python 3.10+ with venv and ensurepip, FFmpeg and FFprobe. It proposes missing system dependencies through APT, DNF or Pacman on Linux, an existing Homebrew installation on macOS, or WinGet on Windows. Approving system package installation may require administrator privileges. If the package manager is unavailable or the distribution supplies older tools, install the missing prerequisites manually. Open a fresh shell if new executables are missing from PATH.
+The bootstrap checks for Python 3.10+ with venv and ensurepip, FFmpeg and FFprobe. If anything is missing, it shows the package commands before requesting approval.
+
+| Platform | What to have available | What the installer requests if missing |
+| --- | --- | --- |
+| Linux | APT, DNF or Pacman, with sudo for a regular account | Distribution Python, virtual environment support and FFmpeg including FFprobe. Minimal APT systems may also need CA certificates for pip. |
+| macOS | [Homebrew](https://brew.sh) on PATH or in its default Apple Silicon or Intel location | `python@3.12` and `ffmpeg` |
+| Windows | [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) from App Installer | `Python.Python.3.12` and `Gyan.FFmpeg` for the current user |
+
+The scripts do not install package managers. If yours is missing or supplies older tools, install the prerequisites first. System package installation may require administrator privileges. Package managers can update PATH for future shells. The bootstrap locates the installed tools in the current session.
 
 The private install is a separate approval. It uses the configured pip index for build tools and dependencies. An internet connection or a suitable local mirror is required for new packages. Declining leaves completed system changes in place. Dry run previews the plan without running the private environment. For unattended installation, explicitly use `bash install.sh --yes --test` or `.\install.ps1 -Yes -Test`. The approval includes the listed companion skill files. MCP registration is separate.
 
@@ -232,6 +240,8 @@ bash install.sh --dev --test
 ```
 
 Windows uses `.\install.ps1 -Dev -Test` and `.venv\Scripts\python.exe`. The unit tests use temporary files, synthetic footage and simulated package managers. The installation integration test downloads dependencies as needed, deletes a temporary source copy, launches a real MCP session from generated configuration and checks update, rollback and uninstall in a temporary profile. GitHub Actions runs the suite on Ubuntu, macOS and Windows. Check native job results before distributing a release.
+
+The separate [automatic dependency workflow](.github/workflows/bootstrap.yml) exercises real package downloads. It starts with a minimal Ubuntu 24.04 container and disposable macOS and Windows runners with hosted tools excluded from PATH. It checks that a dry run leaves the target packages absent, runs the approved installer, then runs `doctor` and the eight-tool self-test outside the checkout. The macOS job removes the target Homebrew formulae during setup. Use GitHub Actions to rerun it on a disposable runner.
 
 The Python package also provides `ui-motion` and `ui-motion-server` entry points. For direct pip installations, use your Python environment manager for installation, updates and removal. The standalone installer provides the managed lifecycle commands.
 

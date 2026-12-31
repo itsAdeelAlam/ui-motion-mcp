@@ -24,16 +24,9 @@ from PIL import ImageDraw
 mcp = FastMCP(
     "UI Motion Analyzer",
     instructions=(
-        "For UI animation analysis, start with the user's timestamps or use native video understanding "
-        "to index relevant events in chronological order. Probe the original local file once with probe_video. "
-        "Without native access, narrow from coarse contact sheets. Sparse previews may miss short events. "
-        "Use original seconds in start_s and end_s with 0.5–1 s of context on either side, bounded by duration. "
-        "Avoid creating clips. Confirm each interaction with contact_sheet, then measure with motion_timeline. "
-        "Default sampling follows source FPS up to 60. Split ranges exceeding 600 samples with one-frame overlap. "
-        "Use frame_at for boundaries and track_component for distinctive rigid translations in tight windows. "
-        "ROIs are [x,y,width,height] in original coded pixels. Request include_samples only for details. "
-        "Separate measurements from estimated easing and triggers. When implementing, validate matched states "
-        "with compare_images. Report coverage gaps."
+        "Probe once. Use original seconds and coded [x,y,width,height] pixels. "
+        "Prefer summary_only=true. Default sampling follows source FPS up to 60, max 600 frames. "
+        "Use overlapping windows and verify uncertain matches or cuts with frame_at."
     ),
 )
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
@@ -42,8 +35,10 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 if __package__:
+    from . import tracking
     from .diagnostics import binary, report
 else:
+    import tracking
     from diagnostics import binary, report
 
 
@@ -300,10 +295,14 @@ def raw_frames(args, size, err, timeout):
                 proc.kill()
 
 
-def grayscale(args, sw, sh):
-    with tempfile.TemporaryFile() as err, closing(raw_frames(args, sw * sh, err, 120)) as frames:
+def decoded_arrays(args, sw, sh, color):
+    shape = (sh, sw, 3) if color else (sh, sw)
+    with (
+        tempfile.TemporaryFile() as err,
+        closing(raw_frames(args, math.prod(shape), err, 120)) as frames,
+    ):
         for data in frames:
-            yield np.frombuffer(data, dtype=np.uint8).reshape(sh, sw)
+            yield np.frombuffer(data, dtype=np.uint8).reshape(shape)
 
 
 def mcp_image(im: PILImage.Image) -> Image:
@@ -316,7 +315,9 @@ def sample_rate(fps):
     return min(60.0, max(1.0, fps if fps > 0 else 30.0))
 
 
-def sampled(p: Path, start: float, end: float, fps: float, max_side: int, info, roi=None):
+def sampled(
+    p: Path, start: float, end: float, fps: float, max_side: int, info, roi=None, *, color=False
+):
     if not all(map(math.isfinite, [start, end, fps])) or not (0 <= start < end and 1 <= fps <= 60):
         raise ValueError("Require 0 <= start < end and 1 <= sample_fps <= 60.")
     if info["duration_s"] is not None and end > info["duration_s"] + 0.001:
@@ -333,7 +334,8 @@ def sampled(p: Path, start: float, end: float, fps: float, max_side: int, info, 
     if region:
         x, y, rw, rh = region
         filters.append(f"crop={rw}:{rh}:{x}:{y}:exact=1")
-    filters += [f"fps={fps}", f"scale={sw}:{sh}:flags=area", "format=gray"]
+    fmt = "bgr24" if color else "gray"
+    filters += [f"fps={fps}", f"scale={sw}:{sh}:flags=area", f"format={fmt}"]
     args = ffmpeg_input(p, start) + [
         "-t",
         str(end - start),
@@ -342,12 +344,12 @@ def sampled(p: Path, start: float, end: float, fps: float, max_side: int, info, 
         "-frames:v",
         "600",
         "-pix_fmt",
-        "gray",
+        fmt,
         "-f",
         "rawvideo",
         "pipe:1",
     ]
-    return grayscale(args, sw, sh), w / sw, h / sh
+    return decoded_arrays(args, sw, sh, color), w / sw, h / sh
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -357,9 +359,22 @@ def health_check() -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
-def probe_video(video_path: str) -> dict:
+def probe_video(video_path: str, summary_only: bool = False) -> dict:
     """Probe the original recording once for duration, coded size, recommended FPS and the maximum analysis window in seconds."""
-    return metadata(local_file(video_path, VIDEO_EXTS))
+    info = metadata(local_file(video_path, VIDEO_EXTS))
+    if summary_only:
+        return {
+            k: info[k]
+            for k in (
+                "width",
+                "height",
+                "duration_s",
+                "average_fps",
+                "recommended_sample_fps",
+                "max_window_s",
+            )
+        }
+    return info
 
 
 @mcp.tool(structured_output=False, annotations=READ_ONLY)
@@ -445,8 +460,10 @@ def motion_timeline(
     threshold: int = 12,
     changed_fraction: float = 0.001,
     include_samples: bool = False,
+    summary_only: bool = False,
 ) -> dict:
-    """Measure a short interaction in original seconds. Defaults to source FPS capped at 60, at most 600 samples. Crop to the travel area with roi=[x,y,width,height]. Set include_samples for per-frame changes."""
+    """Measure a short interaction in original seconds. Defaults to source FPS capped at 60, at most 600 samples. Crop to the travel area with roi=[x,y,width,height]. summary_only omits samples and echoed inputs."""
+    include_samples = include_samples and not summary_only
     if not 1 <= threshold <= 255 or not 0 < changed_fraction <= 1:
         raise ValueError("threshold must be 1-255; changed_fraction must be in (0,1].")
     p = local_file(video_path, VIDEO_EXTS)
@@ -507,7 +524,7 @@ def motion_timeline(
             spans.append({"start_s": a, "end_s": b})
     for span in spans:
         span["duration_ms"] = round(1000 * (span["end_s"] - span["start_s"]), 1)
-    return {
+    result = {
         "sample_fps": sample_fps,
         "source_average_fps": info["average_fps"],
         "roi": roi,
@@ -520,6 +537,10 @@ def motion_timeline(
         **({"changes": changes} if include_samples else {}),
         "note": "Intervals measure threshold crossings. Slow or small animation tails may fall below the threshold. Cursor, cuts, fades and compression can affect it. Sampling cannot recover missing source frames.",
     }
+    if summary_only:
+        for key in ("note", "source_average_fps", "roi", "threshold", "changed_fraction"):
+            del result[key]
+    return result
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -530,8 +551,9 @@ def track_component(
     component_roi: list[int],
     sample_fps: float | None = None,
     include_samples: bool = False,
+    summary_only: bool = False,
 ) -> dict:
-    """Track a rigid control during its movement only. Select component_roi=[x,y,w,h] at start_s in coded pixels. Source FPS up to 60, maximum 600 samples. Set include_samples for coordinates. Discard unreliable fits."""
+    """Track a rigid control during its movement only. Select component_roi=[x,y,w,h] at start_s in coded pixels. Source FPS up to 60, maximum 600 samples. summary_only omits samples and echoed inputs. Discard unreliable fits."""
     try:
         import cv2
     except ImportError as e:
@@ -611,7 +633,7 @@ def track_component(
             ],
             key=lambda d: d["progress_rmse"],
         )
-    return {
+    result = {
         "source_average_fps": info["average_fps"],
         "sample_fps": sample_fps,
         "component_roi": component_roi,
@@ -620,16 +642,230 @@ def track_component(
         "ambiguous_samples": sum(row["ambiguous"] for row in path),
         "lost_samples": sum(row["lost"] for row in path),
         "min_match_score": min(row["match_score"] for row in path),
-        **({"tracking": path} if include_samples else {}),
+        **({"tracking": path} if include_samples and not summary_only else {}),
         "reliable": reliable,
         "rough_easing_candidates": fit,
         "note": "Lost samples hold the last position. Ambiguous or lost matches suppress easing estimates. Template matching measures translation only; scaling, opacity, morphing, repeated patterns and occlusion can cause false matches. Use a tight movement interval for easing estimates; candidates are not recovered CSS parameters.",
     }
+    if summary_only:
+        for key in ("note", "source_average_fps", "component_roi"):
+            del result[key]
+    return result
+
+
+def measure_shapes(
+    video_path,
+    start_s,
+    end_s,
+    boxes,
+    sample_fps,
+    color_tolerance,
+    background_roi,
+    include_samples,
+    summary_only,
+    *,
+    metric=None,
+    tolerance=0.02,
+    target_px=None,
+):
+    p = local_file(video_path, VIDEO_EXTS)
+    info = metadata(p)
+    w, h = info["width"], info["height"]
+    if w * h > 16_777_216 or max(w, h) > 8192:
+        raise ValueError("Shape analysis supports up to 16 megapixels and 8192 pixels per side.")
+    for box in boxes:
+        if roi_check(box, w, h) is None or min(box[2:]) < 5:
+            raise ValueError("Choose a tight component_roi at least 5 pixels wide and high.")
+    if not 1 <= color_tolerance <= 128:
+        raise ValueError("color_tolerance must be 1–128 per channel.")
+    camera = None
+    if background_roi is not None or not boxes:
+        bg = roi_check(background_roi, w, h) or (0, 0, w, h)
+        if min(bg[2:]) < 32 or max(bg[2:]) > 30 * min(bg[2:]):
+            raise ValueError(
+                "Select a textured background at least 32 pixels per side with aspect ratio <=30."
+            )
+        camera = tracking.Camera(bg)
+    fps = info["recommended_sample_fps"] if sample_fps is None else sample_fps
+    frames, _, _ = sampled(p, start_s, end_s, fps, max(w, h), info, color=True)
+    tracks = []
+    times = []
+    with closing(frames):
+        for i, frame in enumerate(frames):
+            times.append(round(start_s + i / fps, 6))
+            if i == 0:
+                tracks = [tracking.Shape(frame, box, color_tolerance) for box in boxes]
+            inverse = camera.update(frame) if camera else np.eye(2, 3)
+            matches = [shape.locate(frame) for shape in tracks]
+            # If two tracks converge on one contour, neither identity is safe.
+            selected = [data[0] if data else None for _, data in matches]
+            for shape, match, box in zip(tracks, matches, selected):
+                if box is not None and selected.count(box) > 1:
+                    match = ("ambiguous", None)
+                shape.record(match, inverse, frame)
+    if len(times) < 2:
+        raise ValueError("Need at least two frames in the interval.")
+    result = {"sample_fps": fps, "samples": len(times)}
+    if not summary_only:
+        result.update(
+            source_average_fps=info["average_fps"],
+            component_rois=boxes,
+            background_roi=background_roi,
+            note="Times use a resampled grid. Geometry follows connected fill. Radius assumes a rounded rectangle. Camera correction requires a static textured background.",
+        )
+    if camera:
+        camera_info = camera.summary(times)
+        if not tracks:
+            result.update(camera_info)
+        else:
+            result["camera"] = camera_info
+    values = None
+    if metric:
+        result["metric"] = metric
+        issues = [tracking.quality(times, s.history) for s in tracks]
+        if not all(q["reliable"] for q in issues):
+            result.update(reliable=False, reason="Incomplete tracking.", quality=issues)
+        else:
+            if metric == "spacing":
+                values = [tracking.spacing(a, b) for a, b in zip(tracks[0].history, tracks[1].history)]
+            else:
+                values = [row[metric] for row in tracks[0].history]
+            if None in values:
+                result.update(reliable=False, reason="Shape is inconsistent with a rounded rectangle.")
+            else:
+                result.update(tracking.measure_spring(times, values, tolerance, target_px))
+    elif len(tracks) == 1:
+        result.update(tracks[0].summary(times))
+    elif tracks:
+        result.update(tracking.group_summary(times, tracks))
+    if include_samples and not summary_only:
+        result["tracking"] = [
+            {
+                "t_s": t,
+                **({"metric_px": values[i]} if values is not None else {}),
+                **({"components": [shape.history[i] for shape in tracks]} if tracks else {}),
+                **({"camera": camera.rows[i]} if camera else {}),
+            }
+            for i, t in enumerate(times)
+        ]
+    return result
+
+
+@mcp.tool(annotations=READ_ONLY)
+def track_geometry(
+    video_path: str,
+    start_s: float,
+    end_s: float,
+    component_roi: list[int],
+    sample_fps: float | None = None,
+    color_tolerance: int = 64,
+    background_roi: list[int] | None = None,
+    include_samples: bool = False,
+    summary_only: bool = False,
+) -> dict:
+    """Measure a filled shape's center, dimensions, rounded corner radius and scale. Tight first-frame box. Optional textured background_roi compensates camera motion."""
+    return measure_shapes(
+        video_path,
+        start_s,
+        end_s,
+        [component_roi],
+        sample_fps,
+        color_tolerance,
+        background_roi,
+        include_samples,
+        summary_only,
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+def track_multiple_components(
+    video_path: str,
+    start_s: float,
+    end_s: float,
+    component_rois: list[list[int]],
+    sample_fps: float | None = None,
+    color_tolerance: int = 64,
+    background_roi: list[int] | None = None,
+    include_samples: bool = False,
+    summary_only: bool = False,
+) -> dict:
+    """Track 2–12 filled shapes in one pass. Supply tight first-frame boxes in order for adjacent center distances and onset lags. Optional background_roi stabilizes."""
+    if not 2 <= len(component_rois) <= 12:
+        raise ValueError("Supply 2–12 component_rois.")
+    return measure_shapes(
+        video_path,
+        start_s,
+        end_s,
+        component_rois,
+        sample_fps,
+        color_tolerance,
+        background_roi,
+        include_samples,
+        summary_only,
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+def analyze_spring(
+    video_path: str,
+    start_s: float,
+    end_s: float,
+    component_roi: list[int],
+    metric: str = "width",
+    second_roi: list[int] | None = None,
+    target_px: float | None = None,
+    tolerance: float = 0.02,
+    sample_fps: float | None = None,
+    color_tolerance: int = 64,
+    background_roi: list[int] | None = None,
+    include_samples: bool = False,
+    summary_only: bool = False,
+) -> dict:
+    """Measure one transition including rest. Metric is width, height, cx, cy, radius or spacing (requires second_roi). Peak beyond target is % of travel. Tolerance is a fraction, minimum band 1 px."""
+    if metric not in {"width", "height", "cx", "cy", "radius", "spacing"}:
+        raise ValueError("Use width, height, cx, cy, radius or spacing.")
+    if (metric == "spacing") != (second_roi is not None):
+        raise ValueError("Supply second_roi only and always for spacing.")
+    if not 0 < tolerance < 0.5 or (target_px is not None and not math.isfinite(target_px)):
+        raise ValueError("Require 0 < tolerance < 0.5 and a finite target_px.")
+    boxes = [component_roi] if second_roi is None else [component_roi, second_roi]
+    return measure_shapes(
+        video_path,
+        start_s,
+        end_s,
+        boxes,
+        sample_fps,
+        color_tolerance,
+        background_roi,
+        include_samples,
+        summary_only,
+        metric=metric,
+        tolerance=tolerance,
+        target_px=target_px,
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+def compensate_camera_motion(
+    video_path: str,
+    start_s: float,
+    end_s: float,
+    background_roi: list[int] | None = None,
+    sample_fps: float | None = None,
+    include_samples: bool = False,
+    summary_only: bool = False,
+) -> dict:
+    """Estimate pan, zoom, rotation and possible cuts from static background features. Inverse affine maps current to initial pixels. Pass the same background_roi to geometry/spring tools to apply it."""
+    return measure_shapes(
+        video_path, start_s, end_s, [], sample_fps, 64, background_roi, include_samples, summary_only
+    )
 
 
 @mcp.tool(structured_output=False, annotations=READ_ONLY)
-def compare_images(reference_path: str, rendered_path: str, max_side: int = 1100) -> list:
-    """Compare two local screenshots with the same pixel dimensions; return metrics and side-by-side reference/render/difference."""
+def compare_images(
+    reference_path: str, rendered_path: str, max_side: int = 1100, summary_only: bool = False
+) -> list:
+    """Compare two local screenshots with the same pixel dimensions; summary_only omits the preview."""
     if not 128 <= max_side <= 1600:
         raise ValueError("max_side must be 128-1600.")
     from PIL import ImageChops
@@ -660,6 +896,8 @@ def compare_images(reference_path: str, rendered_path: str, max_side: int = 1100
         "mean_absolute_channel_error": round(total / (3 * pixels), 3),
         "percent_pixels_with_any_channel_error_over_12": round(100 * changed / pixels, 2),
     }
+    if summary_only:
+        return [json.dumps(metrics)]
     thumbs = [a, b, heat.point(lambda v: min(v * 4, 255))]
     for im in thumbs:
         im.thumbnail((max_side // 2, max_side // 2))

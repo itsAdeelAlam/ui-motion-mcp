@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Added compact MCP and CLI results with unchanged sampling and measurement precision.
+- Added filled-shape geometry, synchronized multi-component tracking, spring measurements and camera compensation.
+- Updated the companion skill to reuse evidence and request details only for unresolved questions.
+- Use the new download's bootstrap to upgrade from 0.2 or 0.3 so the installer copies the tracking module.
+
 ## 0.3.0
 
 - Default to reviewing the recording for relevant timestamps and measuring short windows in the original file.

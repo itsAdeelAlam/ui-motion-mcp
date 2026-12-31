@@ -92,10 +92,17 @@ def report():
         core = False
     video = core and all(tools.values())
     available = dict.fromkeys(("frame_at", "contact_sheet", "motion_timeline", "export_frame"), video)
+    tracking_tools = (
+        "track_component",
+        "track_geometry",
+        "track_multiple_components",
+        "analyze_spring",
+        "compensate_camera_motion",
+    )
+    available.update(dict.fromkeys(tracking_tools, video and bool(cv)))
     available.update(
         health_check=core,
         probe_video=core and bool(tools["ffprobe"]),
-        track_component=video and bool(cv),
         compare_images=core,
     )
     return {

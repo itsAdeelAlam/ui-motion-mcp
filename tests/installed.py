@@ -20,7 +20,7 @@ async def probe(spec, cwd):
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as client:
             await client.initialize()
-            assert len((await client.list_tools()).tools) == 8
+            assert len((await client.list_tools()).tools) == 12
             result = await client.call_tool("health_check", {})
             assert not result.isError
             return result.structuredContent or json.loads(result.content[0].text)

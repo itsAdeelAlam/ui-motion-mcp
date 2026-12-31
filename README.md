@@ -1,236 +1,395 @@
 # UI Motion MCP
 
-**Give your AI agent eyes for motion.**
+Find out how far a button moves, how long a menu takes to open, or why an animation feels bouncy. Give UI Motion a screen recording and ask your AI assistant in plain English. You can also run the measurements yourself in a terminal.
 
-A free, CPU-friendly, local video and UI motion analysis toolkit. Inspect screen recordings frame by frame, measure visual changes, track translation, estimate candidate easing curves, and compare rendered screenshots. Use it with MCP-capable AI coding assistants or as a direct command-line tool.
+![A purple bookmark button expands to say “Save for later” while a three-dot button slides right. Both return to their starting positions.](docs/buttons.gif)
 
-No API key, GPU, or separate video AI model required. The analyzer processes files on your machine; footage, frames and results returned to an AI client may be processed by its model/provider. AI-client subscriptions or usage charges and hardware costs are separate.
+**Why does the gap stay the same?** The purple button grows from 72 to 248 pixels around its center. Its right edge moves 88 pixels, and the three-dot button moves 88 pixels with it. The gap starts and ends at 16 pixels.
 
-For a long demo, [identify the interactions first](#default-workflow-for-long-recordings) and measure only the relevant seconds of the original recording.
+You can try this example with the included four-second GIF. You can follow along without writing code or recording your screen.
 
-## Install for your account
+| Choose your starting point | Next steps |
+| --- | --- |
+| I'm new here | [Install](#1-install-ui-motion) → [Connect your assistant](#2-connect-your-ai-assistant) → [Try the example](#3-try-the-example) |
+| I've already connected UI Motion | [Copy a prompt for your recording](#use-your-own-recording) |
+| I want to work without AI | [Install](#1-install-ui-motion) → [Try the terminal example](#try-it-in-a-terminal) |
+| I need help | [Troubleshooting](#troubleshooting) · [Tool reference](#tool-reference) · [Updates](#update-repair-or-uninstall) |
 
-Download or clone the project and open the extracted folder. Review the scripts and requirements before running them. Use your regular account. The normal installer puts the application in a permanent location, with its own Python environment. **You can delete the downloaded folder after installation and client setup.** Keep the system Python and FFmpeg installations.
+UI Motion is free and runs on your computer. It needs no API key or special graphics card. Your AI app may charge for usage and may send frames or results to its provider. For sensitive recordings, use the terminal commands locally and keep the results on your device.
 
-### Linux and macOS
+## 1. Install UI Motion
 
-```bash
-bash install.sh --dry-run
-bash install.sh --test
-"$HOME/.local/bin/ui-motion" doctor
-"$HOME/.local/bin/ui-motion" configure --client codex
-```
+1. On the [project page](https://github.com/itsAdeelAlam/ui-motion-mcp), choose **Code → Download ZIP**. Extract the ZIP. If you already have the project folder, use that.
+2. Open the folder containing **`install.sh`**, **`install.ps1`**, and **`docs`**. Use the computer and operating system where your AI app will run the tools.
+3. Follow **one** set of instructions below. Run each line separately and wait for it to finish.
+
+The first command previews the changes. The second installs UI Motion for your account and tests it with a temporary video. Review each prompt and type `y` to approve. You may see separate prompts for missing software and UI Motion itself. The first installation usually needs internet access.
 
 ### Windows
 
-Run these commands in PowerShell under your normal script execution policy.
+In File Explorer, open the extracted folder. Click the address bar, type `powershell`, and press **Enter**.
 
 ```powershell
 .\install.ps1 -DryRun
 .\install.ps1 -Test
-$ui = "$env:LOCALAPPDATA\Programs\UI Motion MCP\ui-motion.cmd"
-& $ui doctor
-& $ui configure --client codex
 ```
 
-### Where files go
-
-| Platform | Application | Runtime settings |
-| --- | --- | --- |
-| Linux | `~/.local/share/ui-motion-mcp/` | `~/.config/ui-motion-mcp/runtime.json` |
-| macOS | `~/Library/Application Support/UI Motion MCP/` | `config/runtime.json` inside that directory |
-| Windows | `%LOCALAPPDATA%\Programs\UI Motion MCP\` | `%LOCALAPPDATA%\UI Motion MCP\runtime.json` |
-
-Linux respects absolute `XDG_DATA_HOME` and `XDG_CONFIG_HOME` overrides. Each platform gets its own installation. Install in the same OS that runs your MCP client. Windows and Linux can share recordings if each has access to the files.
-
-The installer prints the absolute CLI and MCP commands. It does not add the CLI to your persistent PATH. In the examples below, use the full CLI path above if `ui-motion` is unavailable in your shell. In PowerShell substitute `& $ui` for `ui-motion`. Client configuration uses the absolute Python executable and permanent launcher, so desktop apps do not need the CLI on PATH.
-
-### Consent and prerequisites
-
-The bootstrap checks for Python 3.10+ with venv and ensurepip, FFmpeg and FFprobe. If anything is missing, it shows the package commands before requesting approval.
-
-| Platform | What to have available | What the installer requests if missing |
-| --- | --- | --- |
-| Linux | APT, DNF or Pacman, with sudo for a regular account | Distribution Python, virtual environment support and FFmpeg including FFprobe. Minimal APT systems may also need CA certificates for pip. |
-| macOS | [Homebrew](https://brew.sh) on PATH or in its default Apple Silicon or Intel location | `python@3.12` and `ffmpeg` |
-| Windows | [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) from App Installer | `Python.Python.3.12` and `Gyan.FFmpeg` for the current user |
-
-The scripts do not install package managers. If yours is missing or supplies older tools, install the prerequisites first. System package installation may require administrator privileges. Package managers can update PATH for future shells. The bootstrap locates the installed tools in the current session.
-
-The private install is a separate approval. It uses the configured pip index for build tools and dependencies. An internet connection or a suitable local mirror is required for new packages. Declining leaves completed system changes in place. Dry run previews the plan without running the private environment. For unattended installation, explicitly use `bash install.sh --yes --test` or `.\install.ps1 -Yes -Test`. The approval includes the listed companion skill files. MCP registration is separate.
-
-### Upgrade from an in-place installation
-
-1. Keep the previous folder until the new setup works. Run the normal installer and check `ui-motion doctor`.
-2. Run `ui-motion configure --client codex` or select your client below. Replace the old command and arguments in the existing entry. Retain any allowed-directory settings. The JSON merge helper refuses conflicting entries.
-3. Fully restart the client. Call `health_check` and confirm the server path is inside the permanent application directory. You can now remove the old downloaded copies. Save personal recordings and exports elsewhere first.
-
-## Maintenance
-
-| Command | Effect |
-| --- | --- |
-| `ui-motion --version` | Print the active version |
-| `ui-motion doctor` | Check installed requirements, dependencies, tool availability, paths and allowed directories |
-| `ui-motion self-test` | Exercise all eight tools using temporary synthetic media |
-| `ui-motion install` | Verify and repair the managed installation using its retained source |
-| `ui-motion update "/path/to/new-release" --test` | Install an extracted release into a new private environment and test it before switching |
-| `ui-motion update --test` | Rebuild the current code with compatible dependencies from the configured index |
-| `ui-motion rollback` | Switch back to the previous verified environment |
-| `ui-motion uninstall` | Remove managed releases, launchers and unchanged managed skills after confirmation |
-
-For a new version you can also run the bootstrap in the new download. Updates do not fetch application code from a remote repository. The application retains one prior release for rollback. Keep your own files outside the managed release directories. Close running clients before maintenance and restart them afterward. Use `--dry-run` to preview a maintenance action. Before uninstalling, remove the MCP registration in each client. Uninstall preserves client files, shared dependencies, runtime settings and user media outside the application directories.
-
-## Companion skill
-
-The managed installer looks for existing client profile folders under your home directory. It previews the selected destinations and copies the [ui-motion skill](skills/ui-motion/SKILL.md) there with the installation approval. Restart the client and check its skill picker. Client support, enabled capabilities and local settings determine whether an agent loads the skill automatically. The MCP server also supplies the workflow in its initialization instructions and tool descriptions.
-
-To select clients explicitly, repeat `--client` on Linux or macOS, or pass a list to `-Client` in PowerShell. To skip skill changes, use `--no-skills` or `-NoSkills`. Development mode leaves user skills alone.
-
-```bash
-bash install.sh --client codex --client claude-code --test
-ui-motion skills --client cursor --dry-run
-ui-motion skills --client cursor
-ui-motion skills --client claude-desktop
-```
+Make the `ui-motion` command available in this PowerShell window, then check the installation.
 
 ```powershell
-.\install.ps1 -Client codex,claude-code -Test
-& "$env:LOCALAPPDATA\Programs\UI Motion MCP\ui-motion.cmd" skills --client vscode
+$env:Path = "$env:LOCALAPPDATA\Programs\UI Motion MCP;$env:Path"
+ui-motion doctor
 ```
 
-Use `ui-motion skills` to detect profiles again after installing another client. Use `--client all` only if you want every location, including profiles that do not exist yet. Shared skill directories are visible to other compatible agents. The installer creates a single copy for clients that use the same destination.
+### macOS or Linux
 
-| Client | User location or import method |
-| --- | --- |
-| [Codex](https://developers.openai.com/codex/skills/), [Cursor](https://cursor.com/docs/context/skills), [Gemini CLI](https://geminicli.com/docs/cli/using-agent-skills/) | `~/.agents/skills/ui-motion/SKILL.md` |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `~/.claude/skills/ui-motion/SKILL.md` |
-| [VS Code with Copilot](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) | `~/.copilot/skills/ui-motion/SKILL.md` |
-| [Windsurf Cascade](https://docs.pact.io/ai_tools/installation) | `~/.codeium/windsurf/skills/ui-motion/SKILL.md` |
-| [Cline](https://docs.cline.bot/customization/skills) | `~/.cline/skills/ui-motion/SKILL.md` |
-| [Roo Code](https://github.com/RooCodeInc/Roo-Code-Docs/blob/main/docs/features/skills.mdx) | `~/.roo/skills/ui-motion/SKILL.md` |
-| [Claude Desktop](https://support.claude.com/en/articles/12512180-use-skills-in-claude) | Upload and enable the generated `exports/ui-motion.zip` in Claude’s Skills settings if your account supports custom skills. Repeat after changes. |
-| Generic MCP | Import `exports/ui-motion/SKILL.md` if supported, or rely on MCP instructions. |
-
-Here `~` is the home directory of the account running the agent, normally `%USERPROFILE%` on Windows. Both exports live beside `runtime.json` under `exports/`. Nothing is uploaded by the installer. For custom profile roots, remote sessions or portable editions, verify the client's actual skill search paths and use the generic export if necessary.
-
-The installer tracks files it created. It refreshes untouched copies during managed updates, preserves pre-existing or locally edited skills, and removes only unchanged managed copies on uninstall. A conflicting file is reported and left in place. Review any conflicting file before using it. Registration of the MCP server remains a separate step.
-
-**Upgrading from 0.2.0** — run the bootstrap from this download once. The older updater doesn't copy the new skill folder. Scripts consuming the former per-sample responses should pass `include_samples=true` in MCP or `--include-samples` in the CLI.
-
-## Connect your AI client
-
-Use a local client with STDIO support. Generate the configuration separately for each client.
+Open Terminal. Type `cd` followed by a space, drag the extracted folder into the window to insert its path, then press **Enter**. On Linux you can also use **Open in Terminal** in the folder's menu if available.
 
 ```bash
-ui-motion configure --client codex
-ui-motion configure --client claude-code
-ui-motion configure --client cursor
+bash install.sh --dry-run
+bash install.sh --test
 ```
 
-| Client | Configuration option |
+Make the `ui-motion` command available in this terminal window, then check the installation.
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+ui-motion doctor
+```
+
+### Check the result
+
+Look for **`Smoke test completed.`** during installation and **`"ready": true`** near the end of the doctor output. If you see `false`, check the `issues` list and [troubleshooting](#troubleshooting).
+
+Keep this terminal open for the next steps. In a new window, repeat just the `$env:Path` or `export PATH` line if the command isn't found. You only install once.
+
+**Using the terminal without an AI assistant?** [Try the example now.](#try-it-in-a-terminal)
+
+## 2. Connect your AI assistant
+
+**MCP** lets your AI app run tools on your computer. The installer can also add a **skill**, a short guide that helps your assistant choose the right measurements. Even with the skill installed, connect the tools once per app. Your app needs to support local MCP servers using **STDIO**.
+
+### Generate the settings
+
+Run the command for your app in the terminal. It prints settings specific to your computer. You'll apply them in the next step.
+
+| AI app | Command |
 | --- | --- |
-| OpenAI Codex CLI, desktop or IDE | `--client codex` (TOML / native CLI) |
-| Claude Code | `--client claude-code` |
-| Claude Desktop | `--client claude-desktop` |
-| Cursor | `--client cursor` |
-| VS Code / GitHub Copilot | `--client vscode` (servers JSON) |
-| Gemini CLI | `--client gemini` |
-| Windsurf | `--client windsurf` |
-| Cline | `--client cline` |
-| Roo Code | `--client roo` |
-| Other local STDIO MCP hosts | `--client generic` |
+| Codex | `ui-motion configure --client codex` |
+| Claude Code | `ui-motion configure --client claude-code` |
+| Claude Desktop | `ui-motion configure --client claude-desktop` |
+| Cursor | `ui-motion configure --client cursor` |
+| VS Code with GitHub Copilot | `ui-motion configure --client vscode` |
+| Gemini CLI | `ui-motion configure --client gemini` |
+| Windsurf | `ui-motion configure --client windsurf` |
+| Cline | `ui-motion configure --client cline` |
+| Roo Code | `ui-motion configure --client roo` |
+| Other local MCP apps | `ui-motion configure --client generic` |
 
-These are configuration templates, **not claims of end-to-end testing against every client version**. Open the desired client's MCP settings and use the printed absolute executable and argument (or merge the provided JSON/TOML into the appropriate config). Restart the client and approve the local server as applicable. The installer does not install client software, sign in or change MCP registrations. The client needs to support image content from MCP to make full use of returned frames, and it must be running on the same machine or an executor with access to the files. A web-only AI without local MCP can use the CLI artifacts below instead.
+### Add the connection
 
-### Example: Codex desktop
+Choose the method that matches your app. You only need one.
 
-Run `ui-motion configure --client codex`, then Settings → MCP servers → Add server → STDIO. Use name **ui-motion** and the absolute launch paths printed by the helper. Save and restart. Alternatively use the generated Codex CLI command or merge the TOML into an existing settings file without duplicating its table.
+- **Codex desktop or an app with a setup form.** Open **Settings → MCP servers → Add server** or the equivalent in your app. Select **STDIO**. Fill in the fields below and save.
+- **Codex CLI or Claude Code.** If you already use the app's terminal command, copy the part after `CLI alternative:` from the printed output and run it in your terminal.
+- **An app with a settings file.** Follow the location printed by the command. Copy only the configuration block. For an empty JSON file, use the whole JSON block. If `mcpServers` or `servers` already exists, add only the `ui-motion` entry inside it. Keep your other servers. [See the optional JSON helper.](#configuration-files-and-folder-access)
 
-### Optional safe JSON merge
+| Form field | What to enter |
+| --- | --- |
+| Name | `ui-motion` |
+| Command | The full Python path printed under `command`. Omit the surrounding quotes. |
+| Arguments | Enter each item in `args` separately, in order. A normal installation gives you `-I`, the full path to `launcher.py`, and `serve`. Keep a path with spaces together as one item. |
 
-For clients that use strict JSON and a top-level `mcpServers` (or VS Code `servers`) object, open their configuration to identify its exact path, then:
+### Check the connection
+
+Fully quit and reopen the AI app. Start a new chat and send this message.
+
+> Use UI Motion's health_check tool. Tell me whether it is ready and list any issues.
+
+If the tool reports `"ready": true`, you're connected. If your assistant cannot find the tool, [check the connection settings](#troubleshooting). You can close the terminal after setup. Your app starts the server when needed.
+
+## 3. Try the example
+
+The file [`docs/buttons.gif`](docs/buttons.gif) is included in the project download. Use the **first two seconds** to measure opening. The buttons return to their original positions later, so comparing the start and end of the entire clip would hide the movement.
+
+### Try it in chat
+
+Open the project folder in your AI app, or replace `docs/buttons.gif` below with the full path to the file on your computer.
+
+> Use UI Motion to analyze the first two seconds of `docs/buttons.gif`. Track both buttons together. What's the purple button's peak width, final width, and settling time? How far does the three-dot button move? Compare the gap before and after. Give me a short answer in pixels and milliseconds and flag any unreliable measurements.
+
+### Try it in a terminal
+
+From the extracted project folder, run these commands. They work in PowerShell, macOS Terminal, and Linux shells after [setup](#1-install-ui-motion).
+
+```sh
+ui-motion probe docs/buttons.gif --summary-only
+ui-motion multi docs/buttons.gif 0 2 --roi 200 48 72 72 --roi 288 48 72 72 --summary-only
+ui-motion spring docs/buttons.gif 0 2 --roi 200 48 72 72 --metric width --summary-only
+```
+
+The first command checks the file. The second follows both buttons. The third measures the purple button's bounce. The four numbers after each `--roi` define a box around a button in the first frame. [Learn how to choose your own boxes.](#choose-the-area-to-measure)
+
+### What you should see
+
+| Measurement | Expected result | Where to look in the terminal output |
+| --- | --- | --- |
+| Recording | 4 seconds, 560 × 168 pixels, 25 frames per second | `duration_s`, `width`, `height`, `average_fps` |
+| Purple button | Starts at 72 px, peaks at 266 px, settles at 248 px | `start_px`, `peak_px`, `target_px` |
+| Bounce | Goes 18 px beyond the final width | `peak_delta_px` |
+| Time to settle | About 640 ms from the start of the movement | `settling_ms` |
+| Three-dot button | Moves 88 px right and 0 px vertically | Second component's `translation_xy_px` |
+
+Here, `px` means pixels and `ms` means milliseconds. Check that `reliable` is `true` before using tracking results. At 25 frames per second, frames are 40 milliseconds apart. Timing can vary by a frame.
+
+## Use your own recording
+
+1. Save the video on the computer running UI Motion. Include a brief pause before and after the animation if you can.
+2. Copy the file's full path. On Windows, right-click the file and choose **Copy as path**. On macOS, select the file in Finder and press **Option + Command + C**. On Linux, drag the file into a terminal and copy the path that appears.
+3. Paste the path into a prompt below. For example, replace `menu.mp4` with `C:\Users\Sam\Videos\menu.mp4` or `/Users/sam/Movies/menu.mp4`. A web link or chat attachment may be inaccessible to a local server.
+
+Supported video files include MP4, MOV, WebM, MKV, AVI, M4V, and GIF, provided FFmpeg can decode them. For screenshot comparisons, use PNG, JPEG, WebP, or BMP.
+
+### Prompts you can copy
+
+Describe the control in plain language. Your assistant can find its coordinates. If you don't know the timestamps, ask it to find the interaction first.
+
+**Understand a transition**
+
+> Use UI Motion on `menu.mp4` from 3 to 6 seconds. Tell me when the menu starts opening, when it settles, and how its size changes. Separate what you measured from what you inferred.
+
+**Recreate the motion in code**
+
+> Measure the expanding button in `toolbar.mp4`. Give me its starting and ending dimensions, movement, timing, and bounce. Then suggest CSS that approximates the motion and include a reduced-motion option.
+
+**Analyze a long recording**
+
+> Find every time the sidebar opens or closes in `walkthrough.mp4`. Scan the whole recording in overlapping sections, then measure each transition. List the times in order and tell me if any part was skipped.
+
+**Check your implementation**
+
+> Compare `reference.png` and `my-version.png` at the same size. Show where the pixels differ. Then compare the opening animation in `reference.mp4` and `my-version.mp4` for timing and travel distance.
+
+**Separate camera movement from button movement**
+
+> The view zooms while the buttons expand in `demo.mp4`. Use stationary text near the toolbar to correct for the zoom. Track the buttons together, split the analysis at camera cuts, and flag any uncertain results.
+
+### Keep replies short
+
+Ask for **“summary only, with reliability warnings”**. The [companion skill](skills/ui-motion/SKILL.md) prefers this mode. It keeps the same measurements and sampling rate while leaving out repeated settings, extra explanations, and per-frame lists. Image comparisons return numbers without the preview.
+
+| What you want | MCP setting | Terminal option |
+| --- | --- | --- |
+| Compact measurements | `summary_only=true` | `--summary-only` |
+| Measurements with context | Leave both options off | No extra flag |
+| Individual samples for a detailed curve | `include_samples=true` with summary off | `--include-samples` |
+
+Use one mode at a time. Summary takes priority in MCP. The terminal rejects conflicting flags. Frame and contact-sheet commands always return images.
+
+## Terminal commands
+
+Run the examples from the project folder. For your own files, replace the filename, times, and boxes. Put paths containing spaces in quotes. Times are seconds from the beginning of the recording, so 1 minute 15 seconds is `75`.
+
+### Choose the area to measure
+
+A **region of interest** (ROI) is the rectangle you want the tool to watch. Its four numbers are `left top width height`, in pixels. Start at the top-left corner of the original frame.
+
+For the purple button, `--roi 200 48 72 72` means **200 pixels from the left, 48 from the top, 72 wide, and 72 high**.
+
+- For `motion`, include the entire area the control moves through.
+- For `track`, `geometry`, `multi`, and `spring`, fit the box around the control at the **start** of the selected time range. For `multi`, supply one box per control in the order you want to compare them.
+- For camera correction, use `--background-roi` around stationary detail outside the animation, such as a row of text. A blank wall or a moving panel is a poor reference.
+
+To find the numbers, save a frame and open it in an image editor that shows selection coordinates and size. Use the original video dimensions from `probe`. The `frame` command can shrink large images. If the saved frame is half the original size, double all four numbers. The tools use the orientation stored in the file, which can differ from what a phone's video player displays.
+
+<details>
+<summary><strong>More commands for saving frames, measuring movement, and comparing screenshots</strong></summary>
+
+Run the examples in order. They create PNGs in your current folder. If a file already exists, choose a new output name. The original video stays unchanged.
+
+```sh
+# Save the first frame and four snapshots of the opening
+ui-motion frame docs/buttons.gif 0 --output closed.png
+ui-motion sheet docs/buttons.gif 0 1.2 --count 4 --output opening.png
+
+# Find when pixels change, then follow the moving three-dot button
+ui-motion motion docs/buttons.gif 0 2 --summary-only
+ui-motion track docs/buttons.gif 0.4 0.8 --roi 288 48 72 72 --summary-only
+
+# Measure the purple button and how far apart the two centers get
+ui-motion geometry docs/buttons.gif 0 2 --roi 200 48 72 72 --summary-only
+ui-motion spring docs/buttons.gif 0 2 --metric spacing --roi 200 48 72 72 --second-roi 288 48 72 72 --summary-only
+
+# Save the open state and compare it with the closed state
+ui-motion frame docs/buttons.gif 1.6 --output open.png
+ui-motion compare closed.png open.png --output difference.png
+```
+
+Open `opening.png` to see the frames side by side. Open `difference.png` to see the two images and a highlighted difference panel. For numbers alone, run `ui-motion compare closed.png open.png --summary-only`. Both images must have the same pixel dimensions.
+
+For a recording with camera movement, the two commands below assume a stationary, textured area 400 pixels wide and 100 high at the top left. Replace the example boxes with ones from your recording. The first command measures camera motion. The second applies the correction while tracking the control.
+
+```sh
+ui-motion camera demo.mp4 0 2 --background-roi 0 0 400 100 --summary-only
+ui-motion geometry demo.mp4 0 2 --roi 120 180 64 64 --background-roi 0 0 400 100 --summary-only
+```
+
+For all options, use `ui-motion --help` or add `--help` after a command, such as `ui-motion spring --help`.
+
+</details>
+
+## Troubleshooting
+
+| What happened? | What to try |
+| --- | --- |
+| The terminal cannot find `install.sh` or `install.ps1`. | Extract the ZIP and open the folder that contains the scripts. Run `ls` on macOS or Linux, or `Get-ChildItem` in PowerShell, to check. |
+| The terminal cannot find `ui-motion`. | Repeat the temporary path line for [Windows](#windows) or [macOS and Linux](#macos-or-linux). If it still fails, check that installation finished. |
+| The installer reports missing software. | See [installation requirements](#installation-requirements). On Windows, reopen PowerShell if a newly installed program isn't found. |
+| PowerShell says running scripts is disabled. | Follow your computer's script policy. On a managed device, ask your administrator about running `install.ps1`. |
+| `doctor` says ready, but my assistant has no tools. | Run `ui-motion self-test`. If it passes, regenerate the [connection settings](#2-connect-your-ai-assistant). Check the Python command and each argument, approve the server in your app if prompted, then fully restart the app. |
+| The assistant sees the skill but cannot measure anything. | The skill provides instructions. Add the MCP connection as well. An assistant without local MCP support can read the PNGs and numbers you generate in the terminal. |
+| The tool cannot open my video. | Check the full path, file type, and [allowed folders](#configuration-files-and-folder-access). For WSL, remote machines, and containers, use the path as seen by the server. |
+| The time range is too long or the call times out. | Check `max_window_s` in `probe`. Split the recording into shorter sections with at least one frame of overlap. |
+| Tracking reports `reliable: false`. | Inspect the first frame, tighten the box, and try a shorter interval without cuts or overlapping controls. If a shape blends into the background, try reducing `--color-tolerance`. |
+| The animation looks finished but motion is still detected. | Crop out cursors, video backgrounds, and other controls. Pixel changes and a button settling are different measurements. |
+
+## Tool reference
+
+<details>
+<summary><strong>All 12 MCP tools and their terminal equivalents</strong></summary>
+
+| Question | MCP tool | Terminal command |
+| --- | --- | --- |
+| Is the installation ready? | `health_check` | `doctor` or `health` |
+| How long is the video and how big are the frames? | `probe_video` | `probe` |
+| What does one moment look like? | `frame_at` | `frame` |
+| Can I save a frame as a PNG? | `export_frame` | `frame --output` |
+| Can I see several moments together? | `contact_sheet` | `sheet` |
+| When do pixels change? | `motion_timeline` | `motion` |
+| How far does a fixed-size element move? | `track_component` | `track` |
+| How do size, position, and corner radius change? | `track_geometry` | `geometry` |
+| Do several controls move together? | `track_multiple_components` | `multi` |
+| How far does a control bounce and when does it settle? | `analyze_spring` | `spring` |
+| Did the camera pan, rotate, zoom, or cut? | `compensate_camera_motion` | `camera` |
+| Which pixels differ between screenshots? | `compare_images` | `compare` |
+
+</details>
+
+<details>
+<summary><strong>Timing, precision, and long recordings</strong></summary>
+
+Use the original recording. Find the event with a small contact sheet, then inspect about 0.5–1 second on either side. Contact sheets show up to 16 frames and can miss brief events. For an exhaustive check, scan the entire requested range with overlapping motion windows.
+
+The default sampling rate follows the average source rate, limited to 1–60 frames per second (FPS), with 30 FPS used when unknown. Each analysis call allows up to 600 samples, or 10 seconds at 60 FPS and 20 seconds at 30 FPS. Raising the sample rate above the source rate can duplicate frames.
+
+Motion analysis uses a regular time grid. For an exact frame check, look at `actual_s` from `frame_at` or `frame`. It reports the first decoded frame at or after the requested time, falling back to the last visible frame near the end. Variable frame rates, compression, and repeated frames can affect timing.
+
+By default, `motion` looks for changes of at least 12 gray levels in 0.1% of the selected area. Lower `--threshold` or `--changed-fraction` to catch subtle changes. This can also pick up noise.
+
+</details>
+
+<details>
+<summary><strong>Geometry, easing, springs, and camera correction</strong></summary>
+
+- **Rigid motion.** Use `track` for a distinctive control that keeps its appearance and size. Select just the movement when comparing easing curves. Lost samples hold the last known position. Ambiguous or lost matches suppress easing estimates.
+- **Filled shapes.** Use `geometry` for one control or `multi` for 2–12. The tracker follows connected areas of similar color. Color tolerance is 1–128 per channel, default 64. Transparent glass, occlusion, and nearly identical controls crossing paths can confuse it. Failed samples omit coordinates. Radius assumes a rounded rectangle. Shape analysis supports up to 16 megapixels and 8192 pixels per side.
+- **Spacing.** Group results give center-to-center distances between neighboring boxes in input order. For two horizontally aligned controls, subtract half of each width from that distance to get the edge gap. Group onset is the first sampled change over one pixel in the center or dimensions.
+- **Bounce.** Use `spring` for one movement with a resting state at the end. Choose `width`, `height`, `cx` (horizontal center), `cy` (vertical center), `radius`, or `spacing` with `--second-roi`. The target is the median of the last 3–10 samples unless you provide `--target-px`. An unstable estimated endpoint suppresses the result.
+- **Settling.** Overshoot and undershoot are percentages of the distance traveled from start to target. In the example, 18 extra pixels divided by 176 pixels of growth gives about 10.2% overshoot. Settling requires at least three final samples within the tolerance band, normally 2% of travel or 1 pixel, whichever is larger. A `null` settling time means the clip didn't establish a steady finish.
+- **Camera motion.** Supply `background_roi` to geometry, multi-component, or spring calls to correct the measurements directly. The camera tool's `inverse_affine` maps current coordinates back to the first frame. A lost background match invalidates later corrected measurements. Verify suspected cuts visually and restart after each cut.
+
+A recording can reveal visible motion. Original CSS, physical spring constants, and the event that triggered the animation remain estimates.
+
+</details>
+
+## Setup and maintenance
+
+### Installation requirements
+
+The installer checks for Python 3.10 or newer with `venv` and `ensurepip`, plus FFmpeg and FFprobe. These programs run the analyzer and read video files. If anything is missing, the installer offers to use the following package managers.
+
+| System | Automatic installation uses |
+| --- | --- |
+| Windows | WinGet from App Installer for Python 3.12 and Gyan.FFmpeg |
+| macOS | [Homebrew](https://brew.sh) for Python 3.12 and FFmpeg |
+| Linux | APT, DNF, or Pacman. Regular accounts may need `sudo` for system packages. |
+
+If the package manager is missing, install it or the prerequisites separately. The installer uses your configured Python package source for the private environment. Declining a later step leaves previously approved system changes in place.
+
+<details>
+<summary><strong>Installation folders and companion skills</strong></summary>
+
+| System | Application folder | Runtime settings |
+| --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\Programs\UI Motion MCP\` | `%LOCALAPPDATA%\UI Motion MCP\runtime.json` |
+| macOS | `~/Library/Application Support/UI Motion MCP/` | `config/runtime.json` inside the application folder |
+| Linux | `~/.local/share/ui-motion-mcp/` | `~/.config/ui-motion-mcp/runtime.json` |
+
+Linux respects absolute `XDG_DATA_HOME` and `XDG_CONFIG_HOME` overrides. After normal installation, you can remove the extracted project folder. Save the sample GIF or your own files elsewhere first. Keep Python and FFmpeg installed.
+
+The installer detects existing client profiles. Run `ui-motion skills` to detect them again or `ui-motion skills --client cursor` to add a specific one. Preview with `--dry-run`. Use `--client all` to include locations that don't exist yet. To skip skill installation, use `--no-skills` on macOS or Linux, or `-NoSkills` in PowerShell.
+
+| App | Skill destination |
+| --- | --- |
+| Codex, Cursor, Gemini CLI | `~/.agents/skills/ui-motion/SKILL.md` |
+| Claude Code | `~/.claude/skills/ui-motion/SKILL.md` |
+| VS Code with Copilot | `~/.copilot/skills/ui-motion/SKILL.md` |
+| Windsurf | `~/.codeium/windsurf/skills/ui-motion/SKILL.md` |
+| Cline | `~/.cline/skills/ui-motion/SKILL.md` |
+| Roo Code | `~/.roo/skills/ui-motion/SKILL.md` |
+| Claude Desktop | Import and enable `exports/ui-motion.zip` if your account supports custom skills. Repeat after updates. |
+| Generic | Import `exports/ui-motion/SKILL.md` if supported. |
+
+`~` means your home folder. The two exports live beside `runtime.json` in an `exports` folder. The installer creates local files and leaves uploading to you. It preserves pre-existing or edited skills and refreshes unchanged managed copies. Shared skill folders can be visible to more than one app.
+
+</details>
+
+### Configuration files and folder access
+
+The configuration helper prints templates for local STDIO clients. App versions and custom profiles can differ. Use your app's actual settings location.
+
+To limit the server to specific existing folders, add `--allow-root` when generating settings. Repeat it for each folder. Use the generated configuration including its environment settings. For example, from the project folder this allows access to the sample folder only.
+
+```sh
+ui-motion configure --client codex --allow-root docs
+```
+
+The helper resolves the folder to an absolute path and sets `UI_MOTION_ALLOWED_ROOTS` in the generated configuration. The server checks both input and output paths. Without a folder list, it can access supported files allowed by your account. Keep app permissions enabled and only analyze files you have permission to use.
+
+<details>
+<summary><strong>Optional helper for JSON settings</strong></summary>
+
+If your app uses strict JSON with a top-level `mcpServers` or `servers` object, you can ask the helper to merge the entry. Confirm the settings path in your app first. For example, for Cursor on macOS or Linux with the standard path, run this command.
 
 ```bash
 ui-motion configure --client cursor --apply "$HOME/.cursor/mcp.json"
 ```
 
-The helper previews the addition and asks for separate approval. It preserves unrelated JSON keys, makes a timestamped backup of an existing file, refuses to overwrite an existing different `ui-motion` entry and writes the new file atomically. JSON files containing comments, invalid JSON or TOML are never rewritten; merge their snippet manually. Formatting of strict JSON will be normalized. Do not share backup files, which may contain existing client secrets.
+The helper previews the addition and asks before writing. It preserves unrelated keys, backs up existing files, and refuses to replace a different `ui-motion` entry. Formatting may change. Keep backups private because they may contain credentials. For Codex TOML or JSON files with comments, merge the printed settings manually.
 
-### Limit which files the server can inspect
+</details>
 
-Add one or multiple directory allowlists when generating your config:
+### Update, repair, or uninstall
 
-```bash
-ui-motion configure --client generic --allow-root "$HOME/Videos/UI"
-```
+Close connected apps before maintenance and restart them afterward. **Upgrading from 0.2 or 0.3?** Download the new project and [run its installer](#1-install-ui-motion) once. The old updater can miss the tracking module or skill. If your app previously pointed directly at `server.py`, replace that entry with the new [connection settings](#2-connect-your-ai-assistant) and retain any folder restrictions.
 
-This sets `UI_MOTION_ALLOWED_ROOTS` in the MCP environment. The server checks resolved input and output paths. With no allowlist, it can read supported local files within the permissions of the running user. Keep host tool approval/sandboxing enabled, use a dedicated folder for untrusted inputs, and grant access only to files you have permission to analyze. The allowlist is a defense-in-depth check, not an OS sandbox. Keep FFmpeg and Python dependencies patched.
-
-## Available MCP tools
-
-| Tool | Purpose |
+| Goal | Managed installation command |
 | --- | --- |
-| `health_check` | Inspect dependency availability |
-| `probe_video` | Duration, coded size, approximate source frame rate |
-| `frame_at` | Return an actual image at a selected time, optionally cropped |
-| `contact_sheet` | Return up to 16 timestamp-labeled frames |
-| `motion_timeline` | Detect pixel-change intervals, energy and changed bounds |
-| `track_component` | Track a mostly rigid template with OpenCV and compare candidate easing curves |
-| `export_frame` | Write an individual PNG without overwriting |
-| `compare_images` | Measure same-size screenshot differences and return a visual panel |
+| Check version | `ui-motion --version` |
+| Test all 12 tools with temporary media | `ui-motion self-test` |
+| Check or repair the installed copy | `ui-motion install --test` |
+| Install a new download | `ui-motion update "/path/to/extracted-folder" --test` |
+| Rebuild the same version with compatible dependencies | `ui-motion update --test` |
+| Return to the previous retained version | `ui-motion rollback` |
+| Preview removal | `ui-motion uninstall --dry-run` |
+| Remove after confirmation | `ui-motion uninstall` |
 
-Use the [default workflow](#default-workflow-for-long-recordings) with an absolute path to an authorized video. ROI coordinates are `[x, y, width, height]` in original coded pixels. The server supports MP4, MOV, WebM, MKV, AVI and M4V, as well as GIF input where FFmpeg can decode it. It uses coded orientation, not display rotation. Visual changes are measured, but source CSS/JS, spring parameters, interaction triggers, opacity, and scaling cannot be uniquely reconstructed from video alone. Template matching works best on a distinctive rigid translating element, not arbitrary morphs or fades. Compression, cuts and cursor movement affect measurements; variable-frame-rate timestamp estimates are approximate. Sampling faster than source FPS duplicates frames, not new evidence. Tool calls are bounded in frame count; keep analysis intervals short.
+Updates use local source files. The installer keeps one previous version for rollback. Before uninstalling, remove the server entry in each AI app. Uninstall removes managed releases, launchers, and unchanged managed skills. It leaves client settings, shared dependencies, runtime settings, and recordings outside the managed folders alone.
 
-## Direct CLI for any AI assistant
+<details>
+<summary><strong>For contributors and automated installations</strong></summary>
 
-Use `ui-motion` if the assistant has no MCP connection. You can attach the generated images and JSON reports to a chat, or have an AI coding agent call the CLI. Examples (replace example file names with your own):
-
-```bash
-ui-motion health
-ui-motion probe /absolute/path/reference.mp4
-ui-motion sheet /absolute/path/reference.mp4 0 1 --count 8 --output /absolute/path/contact.png
-ui-motion motion /absolute/path/reference.mp4 0 1 --fps 30
-ui-motion frame /absolute/path/reference.mp4 0.25 --output /absolute/path/keyframe.png
-ui-motion track /absolute/path/reference.mp4 0 1 --roi 20 40 100 50
-ui-motion compare /absolute/path/reference.png /absolute/path/render.png --output /absolute/path/diff.png
-```
-
-Image commands refuse to overwrite existing output. Adjust filenames for your shell/OS. The project intentionally uses local STDIO and a CLI instead of opening a network listener.
-
-The contact sheet labels and frame metadata show decoded presentation times. Frame selection uses the first frame at or after a request and falls back to the last visible frame near the end. Motion analysis uses a resampled grid. By default, changes of 12 gray levels across 0.1% of pixels count as motion. Adjust `--threshold` and `--changed-fraction`, or use `--roi` to focus on a small control. Intervals describe threshold crossings and may miss slow tails. A tracking sample marked `lost` retains its last position. Repeated matches and lost samples suppress easing estimates.
-
-## Default workflow for long recordings
-
-> Review this recording for dropdowns, hover states and panel transitions. List the relevant timestamps, then use UI Motion to measure each interaction. Report duration, displacement, likely easing and any uncertainty.
-
-1. **Find the relevant times.** Start from the user's timestamps. For a broad request, use native video understanding when available to index the relevant events once. The agent performs this review. The local MCP analyzes visual data from a file it can access.
-2. **Probe once.** Check duration, coded dimensions, `recommended_sample_fps` and `max_window_s`. Keep the original file and timestamps. No separate clip or re-encoding is needed.
-3. **Confirm the window.** Add roughly 0.5–1 second before and after each event, staying within the requested range. For a dropdown near 14:04 in a 19-minute recording, preview 843–846 seconds. Without native review, narrow progressively from sparse previews. Short events can fall between tiles. For exhaustive review, cover the range with overlapping windows, merge duplicate observations and identify any missed sections.
-4. **Measure and inspect.** Run `motion_timeline` over the selected seconds. Crop to the component's travel area when appropriate. Inspect uncertain edges with `frame_at`. For translation and easing, trim the tracking window to actual movement and select a distinctive region at its start. Discard unreliable fits.
-5. **Validate when implementing.** Compare matching viewport sizes and before, intermediate and after states. Record the implementation to check timing. Distinguish pixel measurements from inferred triggers, spring parameters or CSS.
-
-```bash
-ui-motion probe demo.mp4
-ui-motion sheet demo.mp4 843 846 --count 6 --output dropdown.png
-ui-motion motion demo.mp4 843 846
-ui-motion motion demo.mp4 843 846 --roi 300 80 440 400 --include-samples
-```
-
-The last command assumes a region in the original recording. Replace it with the actual pixel coordinates. Each call to motion or tracking accepts at most 600 samples. Default sampling follows average source FPS within 1–60, falling back to 30 when unknown. Split longer intervals with at least one frame of overlap. At 60 FPS each window can span 10 seconds. At 30 FPS it can span 20 seconds.
-
-### Performance and privacy
-
-The server uses [FFmpeg input seeking](https://ffmpeg.org/ffmpeg.html#Main-options) and [frame selection and cropping](https://ffmpeg.org/ffmpeg-filters.html). Nearby tiles use a batched decode. When adjacent tiles are over ten seconds apart, the server seeks to each request. Seeking cost depends on the codec and keyframe spacing. A process-local cache keeps up to 32 metadata entries, keyed by file identity, size, timestamps and probe executable. Each call still validates the allowed path. The cache stores no decoded footage and clears on exit.
-
-Following [guidance on efficient tool responses](https://www.anthropic.com/research/writing-tools-for-agents), motion and tracking return summaries by default. Request `include_samples=true` to get `changes` or `tracking` for a detailed curve. The companion follows the [Agent Skills specification](https://agentskills.io/specification) and keeps the core procedure in one small file.
-
-### Optional browser validation
-
-[Playwright MCP](https://github.com/microsoft/playwright-mcp) complements this analyzer. It is **not** required by the video tools, so the installer does not install Node.js, browsers or a second MCP server on your behalf. If you want browser automation, review its official documentation, install Node.js 20+ and register it separately in your AI client's MCP settings (command `npx`, arguments `-y`, `@playwright/mcp@latest`). The first use may download packages or browsers. Use a disposable browser profile for testing.
-
-## Development and tests
-
-Use development mode to work directly in a checkout. **Keep this folder when using development mode.** Its Python environment and `.runtime.json` stay beside the scripts. Development mode does not replace the permanent installation.
+Development mode keeps the environment and `.runtime.json` in the checkout. Keep that folder. Development mode leaves the managed installation and user skills alone.
 
 ```bash
 bash install.sh --dev --test
@@ -239,27 +398,12 @@ bash install.sh --dev --test
 .venv/bin/python tests/installed.py
 ```
 
-Windows uses `.\install.ps1 -Dev -Test` and `.venv\Scripts\python.exe`. The unit tests use temporary files, synthetic footage and simulated package managers. The installation integration test downloads dependencies as needed, deletes a temporary source copy, launches a real MCP session from generated configuration and checks update, rollback and uninstall in a temporary profile. GitHub Actions runs the suite on Ubuntu, macOS and Windows. Check native job results before distributing a release.
+On Windows use `.\install.ps1 -Dev -Test` and `.\.venv\Scripts\python.exe`. The installation test uses a disposable profile, installs dependencies, and checks launch, update, rollback, and removal. See the [native test workflow](.github/workflows/test.yml) and [dependency installation workflow](.github/workflows/bootstrap.yml).
 
-The separate [automatic dependency workflow](.github/workflows/bootstrap.yml) exercises real package downloads. It starts with a minimal Ubuntu 24.04 container and disposable macOS and Windows runners with hosted tools excluded from PATH. It checks that a dry run leaves the target packages absent, runs the approved installer, then runs `doctor` and the eight-tool self-test outside the checkout. The macOS job removes the target Homebrew formulae during setup. Use GitHub Actions to rerun it on a disposable runner.
+For unattended setup after reviewing the changes, use `bash install.sh --yes --test` or `.\install.ps1 -Yes -Test`. To target multiple skills, repeat `--client` or use `-Client codex,claude-code` in PowerShell. Direct Python package installs provide `ui-motion` and `ui-motion-server`. Manage those installations with your Python package manager.
 
-The Python package also provides `ui-motion` and `ui-motion-server` entry points. For direct pip installations, use your Python environment manager for installation, updates and removal. The standalone installer provides the managed lifecycle commands.
+</details>
 
-## Troubleshooting
+[Changelog](CHANGELOG.md) · [Companion skill](skills/ui-motion/SKILL.md) · [MIT license](LICENSE)
 
-Check `ui-motion doctor` and `ui-motion self-test`, then compare the configured launcher with the one reported by the installer. Rerun the bootstrap if Python was moved or removed. Check the client’s MCP logs if a connection fails. Shorten the selected video interval for slow calls.
-
-## Project details
-
-- [FFmpeg](https://ffmpeg.org/download.html)
-- [OpenCV](https://github.com/opencv/opencv)
-- [Pillow](https://github.com/python-pillow/Pillow)
-- [Official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)
-- [Model Context Protocol](https://modelcontextprotocol.io/)
-- [Codex setup](https://learn.chatgpt.com/docs/extend/mcp)
-- [Claude Code setup](https://academy.claude.com/courses/build-an-mcp-server/add-a-server-to-claude-code)
-- [VS Code setup](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
-- [Gemini CLI setup](https://geminicli.com/docs/tools/mcp-server/)
-- [Cline setup](https://docs.cline.bot/mcp/mcp-overview)
-
-MIT-licensed project; upstream dependencies retain their own licenses. Independent project, not affiliated with the named AI providers.
+UI Motion MCP is an independent project. Dependencies retain their own licenses.

@@ -51,6 +51,12 @@ def make_video(path):
         x = int(40 + 200 * (1 - (1 - t) ** 3))
         d.rounded_rectangle((x, 70, x + 90, 125), radius=8, fill="#2563eb")
         d.text((x + 10, 90), "Button", fill="white")
+        d.ellipse((300, 165, 339, 204), fill="#009966")
+        # Background landmarks for camera registration, outside the motion ROI.
+        for j in range(12):
+            left = 20 + j * 30
+            top = 165 + (j % 3) * 13
+            d.rectangle((left // 2, top, left // 2 + 7, top + 8), fill="#373737")
         p.stdin.write(im.tobytes())
     p.stdin.close()
     if p.wait() != 0:
@@ -69,7 +75,7 @@ async def check(path, temp):
             assert initialized.instructions
             tools = await session.list_tools()
             print("Discovered tools:", ", ".join(t.name for t in tools.tools))
-            assert len(tools.tools) == 8
+            assert len(tools.tools) == 12
             for tool in tools.tools:
                 assert tool.annotations.readOnlyHint == (tool.name != "export_frame")
 
@@ -83,7 +89,9 @@ async def check(path, temp):
                 return r
 
             status = await call("health_check", {})
-            assert (status.structuredContent or json.loads(status.content[0].text))["ready"]
+            health = status.structuredContent or json.loads(status.content[0].text)
+            assert health["ready"], health["issues"]
+            assert health["tools"] == {tool.name: True for tool in tools.tools}, health["tools"]
             await call("probe_video", {"video_path": str(path)})
             await call("frame_at", {"video_path": str(path), "timestamp_s": 0.5}, image=True)
             await call(
@@ -118,6 +126,18 @@ async def check(path, temp):
             measured = result.structuredContent or json.loads(result.content[0].text)
             assert abs(measured["net_translation_xy_px"][0] - 200) <= 2
             assert measured["rough_easing_candidates"][0]["curve"] == "cubic_ease_out"
+            window = {"video_path": str(path), "start_s": 0, "end_s": 2, "summary_only": True}
+            box = [40, 70, 91, 56]
+            for name, options in (
+                ("track_geometry", {"component_roi": box}),
+                ("track_multiple_components", {"component_rois": [box, [300, 165, 40, 40]]}),
+                ("analyze_spring", {"component_roi": box, "metric": "cx"}),
+                ("compensate_camera_motion", {"background_roi": [0, 150, 200, 85]}),
+            ):
+                response = await call(name, {**window, **options})
+                compact = response.structuredContent or json.loads(response.content[0].text)
+                assert compact["reliable"] and compact["samples"] == 60, compact
+                assert "tracking" not in compact
             for t, filename in [(0, "ref.png"), (1, "render.png")]:
                 await call(
                     "export_frame",

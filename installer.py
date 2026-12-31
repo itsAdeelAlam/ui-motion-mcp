@@ -157,6 +157,7 @@ FILES = (
     "installer.py",
     "cli.py",
     "server.py",
+    "tracking.py",
     "configure.py",
     "smoke_test.py",
     "diagnostics.py",
@@ -296,6 +297,8 @@ def wrapper(base, launcher):
 def source_id(src):
     digest = hashlib.sha256()
     for name in FILES:
+        if name == "tracking.py" and (src / "VERSION").read_text().strip() in {"0.2.0", "0.3.0"}:
+            continue
         # Older retained sources have no companion skill. Keep their original fingerprint.
         if (
             name == SKILL_FILE

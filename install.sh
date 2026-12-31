@@ -38,6 +38,20 @@ approve() {
   read -r -p "$1 [y/N] " answer || return 1
   [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
 }
+OS="$(uname -s)"
+if [[ "$OS" == Darwin ]]; then
+  BREW="$(command -v brew || true)"
+  if [[ -z "$BREW" ]]; then
+    for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+      if [[ -x "$candidate" ]]; then BREW="$candidate"; break; fi
+    done
+  fi
+  # Also find an earlier install from a shell without Homebrew's shellenv.
+  if [[ -n "$BREW" ]]; then
+    prefix="${BREW%/bin/brew}"
+    export PATH="$PATH:$prefix/opt/python@3.12/bin:$prefix/opt/ffmpeg/bin"
+  fi
+fi
 PY="$(find_python || true)"
 NEED_PY=0; NEED_VENV=0; NEED_FFMPEG=0
 [[ -n "$PY" ]] || NEED_PY=1
@@ -48,14 +62,7 @@ echo "Python 3.10+: ${PY:-missing}; venv: $([[ $NEED_VENV == 0 ]] && echo availa
 echo "FFmpeg/FFprobe: $([[ $NEED_FFMPEG == 0 ]] && echo available || echo missing)"
 if ((NEED_PY || NEED_VENV || NEED_FFMPEG)); then
   PKGS=(); INSTALL=(); UPDATE=(); ELEVATE=()
-  if [[ "$(uname -s)" == Darwin ]]; then
-    BREW="$(command -v brew || true)"
-    if [[ -z "$BREW" ]]; then
-      # A new terminal may not have loaded Homebrew's shellenv yet.
-      for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-        if [[ -x "$candidate" ]]; then BREW="$candidate"; break; fi
-      done
-    fi
+  if [[ "$OS" == Darwin ]]; then
     if [[ -z "$BREW" ]]; then
       echo "Install Homebrew from https://brew.sh or install Python/FFmpeg manually, then rerun." >&2
       exit 1
@@ -63,7 +70,7 @@ if ((NEED_PY || NEED_VENV || NEED_FFMPEG)); then
     ((NEED_PY || NEED_VENV)) && PKGS+=(python@3.12)
     ((NEED_FFMPEG)) && PKGS+=(ffmpeg)
     INSTALL=("$BREW" install "${PKGS[@]}")
-  elif [[ "$(uname -s)" == Linux ]]; then
+  elif [[ "$OS" == Linux ]]; then
     if ((EUID != 0)); then ELEVATE=(sudo); fi
     if command -v apt-get >/dev/null; then
       ((NEED_PY)) && PKGS+=(python3)
@@ -101,12 +108,14 @@ if ((NEED_PY || NEED_VENV || NEED_FFMPEG)); then
   fi
   if [[ -n "${UPDATE[*]-}" ]]; then "${UPDATE[@]}"; fi
   "${INSTALL[@]}"
-  if [[ "$(uname -s)" == Darwin ]]; then
+  if [[ "$OS" == Darwin ]]; then
     if ((NEED_PY || NEED_VENV)); then
-      export PATH="$("$BREW" --prefix python@3.12)/libexec/bin:$PATH"
+      python_prefix="$("$BREW" --prefix python@3.12)"
+      export PATH="$python_prefix/libexec/bin:$PATH"
     fi
     if ((NEED_FFMPEG)); then
-      export PATH="$("$BREW" --prefix ffmpeg)/bin:$PATH"
+      ffmpeg_prefix="$("$BREW" --prefix ffmpeg)"
+      export PATH="$ffmpeg_prefix/bin:$PATH"
     fi
   fi
   hash -r

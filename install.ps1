@@ -41,9 +41,17 @@ function Has-Venv($Python) {
     if (-not $Python) { return $false }
     try { & $Python -I -c 'import venv, ensurepip' 2>$null; return ($LASTEXITCODE -eq 0) } catch { return $false }
 }
+function Has-FFmpeg {
+    return (Get-Command ffmpeg.exe -CommandType Application -ErrorAction SilentlyContinue) -and
+           (Get-Command ffprobe.exe -CommandType Application -ErrorAction SilentlyContinue)
+}
+$links = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
+if (-not (Has-FFmpeg) -and (Test-Path -LiteralPath $links -PathType Container)) {
+    $env:Path = "$env:Path;$links"
+}
 $python = Find-Python
-$needPython = (-not $python) -or (-not (Has-Venv $python))
-$needFFmpeg = (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) -or (-not (Get-Command ffprobe -ErrorAction SilentlyContinue))
+$needPython = -not $python
+$needFFmpeg = -not (Has-FFmpeg)
 Write-Host "UI Motion MCP - Windows installer"
 Write-Host "Python: $python"
 Write-Host "FFmpeg missing: $needFFmpeg"
@@ -66,13 +74,12 @@ if ($packages.Count -gt 0) {
         & winget install --id $package @options
         if ($LASTEXITCODE -ne 0) { throw "WinGet installation failed for $package (exit code $LASTEXITCODE)." }
     }
-    # New installs usually update the user/machine PATH, not this process.
-    $machinePath = [Environment]::GetEnvironmentVariable('Path','Machine')
+    # Pick up new per-user packages without switching to a different
+    # machine-wide Python when only FFmpeg was missing.
     $userPath = [Environment]::GetEnvironmentVariable('Path','User')
-    $links = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
-    $env:Path = "$links;$userPath;$env:Path;$machinePath"
-    $python = Find-Python
-    if (-not (Has-Venv $python) -or -not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+    $env:Path = "$env:Path;$links;$userPath"
+    if ($needPython) { $python = Find-Python }
+    if (-not $python -or -not (Has-FFmpeg)) {
         Write-Host 'Open a new PowerShell window after installation, then rerun this script.'; exit 1
     }
 }

@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - name: Install from a minimal Ubuntu filesystem
         run: |
-          docker run --rm -i -v "$PWD:/download:ro" -w /download ubuntu:24.04 bash -eu <<'SCRIPT'
+          docker run --rm -v "$PWD:/download:ro" -w /download ubuntu:24.04 bash -euc '
           check_empty() {
             for cmd in python3 ffmpeg ffprobe; do
               if command -v "$cmd"; then echo "Unexpected $cmd"; exit 1; fi
@@ -34,7 +34,8 @@ jobs:
           dpkg-query -W python3 python3-venv ffmpeg
           cd /tmp
           "$HOME/.local/bin/ui-motion" doctor
-          SCRIPT
+          "$HOME/.local/bin/ui-motion" self-test
+          '
 
   homebrew:
     runs-on: macos-latest
@@ -69,6 +70,7 @@ jobs:
           check_empty
           bash install.sh --yes --test
           "$brew_bin" list --versions python@3.12 ffmpeg
+          bash install.sh --dry-run | grep -F 'Prepare '
           cd "$RUNNER_TEMP"
           "$HOME/.local/bin/ui-motion" doctor
           "$HOME/.local/bin/ui-motion" self-test
@@ -93,10 +95,9 @@ jobs:
         run: |
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:LOCALAPPDATA\Microsoft\WindowsApps;$PSHOME"
           function Assert-Empty {
-            foreach ($id in 'Python.Python.3.12', 'Gyan.FFmpeg') {
-              winget list --id $id --exact --source winget --accept-source-agreements --disable-interactivity
-              # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
-              if ($LASTEXITCODE -ne -1978335212) { throw "Expected $id to be absent, got $LASTEXITCODE" }
+            foreach ($path in 'Programs\Python\Python312\python.exe', 'Microsoft\WinGet\Packages\Gyan.FFmpeg_*',
+                               'Microsoft\WinGet\Links\ffmpeg.exe', 'Microsoft\WinGet\Links\ffprobe.exe') {
+              if (Test-Path "$env:LOCALAPPDATA\$path") { throw "Unexpected preexisting $path" }
             }
           }
           Assert-Empty
@@ -107,12 +108,23 @@ jobs:
           Assert-Empty
           pwsh -NoProfile -File .\install.ps1 -Yes -Test
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($id in 'Python.Python.3.12', 'Gyan.FFmpeg') {
-            winget list --id $id --exact --source winget --disable-interactivity
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
           Set-Location $env:RUNNER_TEMP
           $cli = "$env:LOCALAPPDATA\Programs\UI Motion MCP\ui-motion.cmd"
-          & $cli doctor
+          $report = & $cli doctor
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $report
+          $health = $report | ConvertFrom-Json
+          $base = & $health.interpreter -I -c "import sys; print(sys.base_prefix)"
+          if ($LASTEXITCODE -or $base -ne "$env:LOCALAPPDATA\Programs\Python\Python312") {
+            throw "Unexpected base Python: $base"
+          }
+          # Check the actual portable binaries. WinGet list can omit portable packages.
+          foreach ($name in 'ffmpeg', 'ffprobe') {
+            $file = Get-Item -LiteralPath $health.$name
+            if ($file.LinkType) { $file = $file.ResolveLinkTarget($true) }
+            Write-Host $file.FullName
+            if ($file.FullName -notlike "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Gyan.FFmpeg_*\*\$name.exe") {
+              throw "Unexpected $name path"
+            }
+          }
           & $cli self-test

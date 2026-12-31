@@ -282,12 +282,12 @@ def read_state(app):
 
 def wrapper(base, launcher):
     if WINDOWS:
-        # cmd.exe reads batch files one line at a time. Parse the return on the
-        # same line as Python so uninstall can remove this file before it exits.
+        # Successful uninstall deletes this file, so return immediately on
+        # that same line. On failure read ERRORLEVEL after Python has exited.
         return (
-            '@echo off\r\n@setlocal DisableDelayedExpansion\r\n@"'
+            '@echo off\r\n@setlocal DisableDelayedExpansion\r\n@set "ERRORLEVEL="\r\n@"'
             + str(base).replace("%", "%%")
-            + '" -I "%~dp0launcher.py" %* & exit /b\r\n'
+            + '" -I "%~dp0launcher.py" %* && exit /b 0\r\n@exit /b %ERRORLEVEL%\r\n'
         ).encode("utf-8")
     return ("#!/bin/sh\nexec " + display([base, "-I", launcher]) + ' "$@"\n').encode()
 

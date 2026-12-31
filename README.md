@@ -1,5 +1,9 @@
 # UI Motion MCP
 
+**[Download the latest release (ZIP)](https://github.com/itsAdeelAlam/ui-motion-mcp/releases/latest/download/ui-motion-mcp.zip)** · [Release notes](https://github.com/itsAdeelAlam/ui-motion-mcp/releases/latest)
+
+One download works on Windows, macOS, and Linux. [Extract the ZIP and follow the installation steps](#1-install-ui-motion).
+
 Find out how far a button moves, how long a menu takes to open, or why an animation feels bouncy. Give UI Motion a screen recording and ask your AI assistant in plain English. You can also run the measurements yourself in a terminal.
 
 ![A purple bookmark button expands to say “Save for later” while a three-dot button slides right. Both return to their starting positions.](docs/buttons.gif)
@@ -19,9 +23,10 @@ UI Motion is free and runs on your computer. It needs no API key or special grap
 
 ## 1. Install UI Motion
 
-1. On the [project page](https://github.com/itsAdeelAlam/ui-motion-mcp), choose **Code → Download ZIP**. Extract the ZIP. If you already have the project folder, use that.
-2. Open the folder containing **`install.sh`**, **`install.ps1`**, and **`docs`**. Use the computer and operating system where your AI app will run the tools.
-3. Follow **one** set of instructions below. Run each line separately and wait for it to finish.
+1. [Download **ui-motion-mcp.zip**](https://github.com/itsAdeelAlam/ui-motion-mcp/releases/latest/download/ui-motion-mcp.zip) on the computer where you'll use UI Motion. If you already downloaded it above, skip to step 2.
+2. Open your **Downloads** folder. On Windows, right-click the ZIP and choose **Extract All**. On macOS, double-click it. On Linux, right-click it and choose **Extract Here**.
+3. Open the extracted folder and look for `install.sh`, `install.ps1`, and `docs`. If you see a single folder named something like `ui-motion-mcp-v0.4.0`, open that folder too.
+4. Follow the steps for [Windows](#windows) or [macOS and Linux](#macos-or-linux). Run each line separately and wait for it to finish.
 
 The first command previews the changes. The second installs UI Motion for your account and tests it with a temporary video. Review each prompt and type `y` to approve. You may see separate prompts for missing software and UI Motion itself. The first installation usually needs internet access.
 
@@ -371,7 +376,7 @@ The helper previews the addition and asks before writing. It preserves unrelated
 
 ### Update, repair, or uninstall
 
-Close connected apps before maintenance and restart them afterward. **Upgrading from 0.2 or 0.3?** Download the new project and [run its installer](#1-install-ui-motion) once. The old updater can miss the tracking module or skill. If your app previously pointed directly at `server.py`, replace that entry with the new [connection settings](#2-connect-your-ai-assistant) and retain any folder restrictions.
+Close connected apps before maintenance and restart them afterward. **Upgrading from 0.2 or 0.3?** [Download the latest release](https://github.com/itsAdeelAlam/ui-motion-mcp/releases/latest/download/ui-motion-mcp.zip) and [run its installer](#1-install-ui-motion) once. The old updater can miss the tracking module or skill. If your app previously pointed directly at `server.py`, replace that entry with the new [connection settings](#2-connect-your-ai-assistant) and retain any folder restrictions.
 
 | Goal | Managed installation command |
 | --- | --- |
@@ -388,6 +393,8 @@ Updates use local source files. The installer keeps one previous version for rol
 
 <details>
 <summary><strong>For contributors and automated installations</strong></summary>
+
+When publishing a stable release, upload the installer ZIP as `ui-motion-mcp.zip` so the direct download links above keep working. You can also attach a versioned copy.
 
 Development mode keeps the environment and `.runtime.json` in the checkout. Keep that folder. Development mode leaves the managed installation and user skills alone.
 

@@ -49,19 +49,28 @@ echo "FFmpeg/FFprobe: $([[ $NEED_FFMPEG == 0 ]] && echo available || echo missin
 if ((NEED_PY || NEED_VENV || NEED_FFMPEG)); then
   PKGS=(); INSTALL=(); UPDATE=(); ELEVATE=()
   if [[ "$(uname -s)" == Darwin ]]; then
-    if ! command -v brew >/dev/null; then
+    BREW="$(command -v brew || true)"
+    if [[ -z "$BREW" ]]; then
+      # A new terminal may not have loaded Homebrew's shellenv yet.
+      for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [[ -x "$candidate" ]]; then BREW="$candidate"; break; fi
+      done
+    fi
+    if [[ -z "$BREW" ]]; then
       echo "Install Homebrew from https://brew.sh or install Python/FFmpeg manually, then rerun." >&2
       exit 1
     fi
     ((NEED_PY || NEED_VENV)) && PKGS+=(python@3.12)
     ((NEED_FFMPEG)) && PKGS+=(ffmpeg)
-    INSTALL=(brew install "${PKGS[@]}")
+    INSTALL=("$BREW" install "${PKGS[@]}")
   elif [[ "$(uname -s)" == Linux ]]; then
     if ((EUID != 0)); then ELEVATE=(sudo); fi
     if command -v apt-get >/dev/null; then
       ((NEED_PY)) && PKGS+=(python3)
       ((NEED_VENV)) && PKGS+=(python3-venv)
       ((NEED_FFMPEG)) && PKGS+=(ffmpeg)
+      # Minimal images can lack the trust store pip needs for HTTPS.
+      [[ -s /etc/ssl/certs/ca-certificates.crt ]] || PKGS+=(ca-certificates)
       UPDATE=(${ELEVATE[@]+"${ELEVATE[@]}"} apt-get update)
       INSTALL=(${ELEVATE[@]+"${ELEVATE[@]}"} apt-get install -y "${PKGS[@]}")
     elif command -v dnf >/dev/null; then
@@ -92,8 +101,13 @@ if ((NEED_PY || NEED_VENV || NEED_FFMPEG)); then
   fi
   if [[ -n "${UPDATE[*]-}" ]]; then "${UPDATE[@]}"; fi
   "${INSTALL[@]}"
-  if [[ "$(uname -s)" == Darwin ]] && ((NEED_PY || NEED_VENV)); then
-    export PATH="$(brew --prefix python@3.12)/bin:$PATH"
+  if [[ "$(uname -s)" == Darwin ]]; then
+    if ((NEED_PY || NEED_VENV)); then
+      export PATH="$("$BREW" --prefix python@3.12)/libexec/bin:$PATH"
+    fi
+    if ((NEED_FFMPEG)); then
+      export PATH="$("$BREW" --prefix ffmpeg)/bin:$PATH"
+    fi
   fi
   hash -r
   PY="$(find_python || true)"

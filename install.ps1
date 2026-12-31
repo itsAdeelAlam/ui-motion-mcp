@@ -55,20 +55,22 @@ if ($packages.Count -gt 0) {
         Write-Host 'WinGet is required for automatic system dependency installation. Install App Installer through Microsoft or install Python/FFmpeg manually.'; exit 1
     }
     Write-Host 'Proposed WinGet operations (package agreements will be accepted if you approve):'
-    foreach ($package in $packages) { Write-Host "  winget install --id $package --exact --source winget --accept-package-agreements --accept-source-agreements" }
+    $options = @('--exact', '--source', 'winget', '--scope', 'user', '--silent',
+                 '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements')
+    foreach ($package in $packages) { Write-Host "  winget install --id $package $options" }
     if (-not (Approve 'Install the missing system dependencies?')) {
         if ($DryRun) { Write-Host 'Next phase would prepare a private per-user environment (-Dev uses this folder).' }
         exit 0
     }
     foreach ($package in $packages) {
-        & winget install --id $package --exact --source winget --accept-package-agreements --accept-source-agreements
-        if ($LASTEXITCODE -ne 0) { throw "WinGet installation failed for $package." }
+        & winget install --id $package @options
+        if ($LASTEXITCODE -ne 0) { throw "WinGet installation failed for $package (exit code $LASTEXITCODE)." }
     }
     # New installs usually update the user/machine PATH, not this process.
     $machinePath = [Environment]::GetEnvironmentVariable('Path','Machine')
     $userPath = [Environment]::GetEnvironmentVariable('Path','User')
     $links = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
-    $env:Path = "$env:Path;$machinePath;$userPath;$links"
+    $env:Path = "$links;$userPath;$env:Path;$machinePath"
     $python = Find-Python
     if (-not (Has-Venv $python) -or -not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
         Write-Host 'Open a new PowerShell window after installation, then rerun this script.'; exit 1

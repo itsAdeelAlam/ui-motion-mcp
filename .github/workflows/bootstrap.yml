@@ -1,0 +1,118 @@
+name: Automatic dependency installation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bootstrap.yml'
+      - 'install.sh'
+      - 'install.ps1'
+      - 'installer.py'
+      - 'requirements.txt'
+      - 'pyproject.toml'
+permissions:
+  contents: read
+jobs:
+  apt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install from a minimal Ubuntu filesystem
+        run: |
+          docker run --rm -i -v "$PWD:/download:ro" -w /download ubuntu:24.04 bash -eu <<'SCRIPT'
+          check_empty() {
+            for cmd in python3 ffmpeg ffprobe; do
+              if command -v "$cmd"; then echo "Unexpected $cmd"; exit 1; fi
+            done
+          }
+          check_empty
+          bash install.sh --dry-run --yes
+          check_empty
+          bash install.sh --yes --test
+          dpkg-query -W python3 python3-venv ffmpeg
+          cd /tmp
+          "$HOME/.local/bin/ui-motion" doctor
+          SCRIPT
+
+  homebrew:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Remove target formulae on the disposable runner
+        run: |
+          for formula in python@3.12 ffmpeg; do
+            if brew list --versions "$formula"; then
+              brew uninstall --force --ignore-dependencies "$formula"
+            fi
+          done
+      - name: Install with only macOS system tools on PATH
+        run: |
+          brew_bin=$(command -v brew)
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          check_empty() {
+            for formula in python@3.12 ffmpeg; do
+              if "$brew_bin" list --versions "$formula"; then exit 1; fi
+            done
+          }
+          check_empty
+          preview=$(bash install.sh --dry-run --yes)
+          echo "$preview"
+          grep -F 'brew install python@3.12 ffmpeg' <<< "$preview"
+          check_empty
+          bash install.sh --yes --test
+          "$brew_bin" list --versions python@3.12 ffmpeg
+          cd "$RUNNER_TEMP"
+          "$HOME/.local/bin/ui-motion" doctor
+          "$HOME/.local/bin/ui-motion" self-test
+
+  winget:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ensure App Installer is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Scope CurrentUser -Force -Repository PSGallery
+            Repair-WinGetPackageManager -AllUsers
+          }
+          winget --version
+      - name: Install without the hosted tool cache on PATH
+        shell: pwsh
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:LOCALAPPDATA\Microsoft\WindowsApps;$PSHOME"
+          function Assert-Empty {
+            foreach ($id in 'Python.Python.3.12', 'Gyan.FFmpeg') {
+              winget list --id $id --exact --source winget --accept-source-agreements --disable-interactivity
+              # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
+              if ($LASTEXITCODE -ne -1978335212) { throw "Expected $id to be absent, got $LASTEXITCODE" }
+            }
+          }
+          Assert-Empty
+          $preview = pwsh -NoProfile -File .\install.ps1 -DryRun -Yes
+          $preview
+          if ($LASTEXITCODE -or !($preview -match 'winget install --id Python.Python.3.12 ') -or
+              !($preview -match 'winget install --id Gyan.FFmpeg ')) { throw 'Missing package preview' }
+          Assert-Empty
+          pwsh -NoProfile -File .\install.ps1 -Yes -Test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($id in 'Python.Python.3.12', 'Gyan.FFmpeg') {
+            winget list --id $id --exact --source winget --disable-interactivity
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Set-Location $env:RUNNER_TEMP
+          $cli = "$env:LOCALAPPDATA\Programs\UI Motion MCP\ui-motion.cmd"
+          & $cli doctor
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $cli self-test

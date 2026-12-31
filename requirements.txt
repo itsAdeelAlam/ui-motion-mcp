@@ -1,0 +1,6 @@
+# Compatible major-version ranges; pip selects wheels for the running Python/OS.
+mcp>=1.29,<2
+numpy>=1.26,<3
+Pillow>=10,<14
+opencv-python-headless>=4.8,<5
+packaging>=23
